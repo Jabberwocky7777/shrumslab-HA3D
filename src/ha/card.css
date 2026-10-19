@@ -183,6 +183,9 @@
     calc(var(--hc-safe-bottom, env(safe-area-inset-bottom, 0px)) + 16px)
     calc(env(safe-area-inset-left, 0px) + 16px);
   box-sizing: border-box;
+  /* its place is set at once (confirm-sheet.js): never animated, not even by the reduced-motion
+     rule that gives everything a 1 ms transition */
+  transition-property: none !important;
   /* the card's colour tokens, from Home Assistant's theme */
   --text: var(--primary-text-color, #f3f5fa);
   --muted: color-mix(in srgb, var(--primary-text-color, #dee6f7) 58%, transparent);

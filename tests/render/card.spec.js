@@ -933,6 +933,8 @@ for (const variant of ['card', 'full_bleed', 'scrolled page']) {
   test(`the confirmation dialog is centred in the visible screen, clear of the safe areas (${variant})`, async ({ page }) => {
     test.setTimeout(120000);
     await page.setViewportSize({ width: 430, height: 932 });
+    // placement only: no fade or scale-in to wait for (a software renderer can take seconds over it)
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page, variant === 'full_bleed' ? '?full_bleed=1' : '');
     await page.evaluate((v) => {
       const { card } = window.__test;
@@ -975,6 +977,7 @@ for (const variant of ['card', 'full_bleed', 'scrolled page']) {
 
 test('the dialog stays in the visible screen inside a transformed ancestor', async ({ page }) => {
   await page.setViewportSize({ width: 430, height: 932 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page);
   // a dashboard wrapper with a transform: position: fixed now follows it, not the screen
   await page.evaluate(() => { document.getElementById('view').style.transform = 'translateY(120px)'; });
