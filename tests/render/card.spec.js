@@ -1412,6 +1412,8 @@ for (const size of [{ name: 'phone', width: 430, height: 932 }, { name: 'desktop
   test(`the home badge opens the house modes, centred, live, and closes with Done, the scrim or Esc (${size.name})`, async ({ page }, info) => {
     test.setTimeout(120000);
     await page.setViewportSize({ width: size.width, height: size.height });
+    // placement and state only: no fade to wait for (a software renderer can take seconds over it)
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await trapDialogs(page);
     const urls = recordRequests(page);
     const errors = await open(page);
