@@ -138,7 +138,7 @@ test('tapping a lock opens more-info and never calls a service', async ({ page }
 
 test('All off, the power button and scenes never touch sensitive domains', async ({ page }) => {
   const urls = recordRequests(page);
-  await open(page);
+  await open(page, '?header=none'); // the default power button
   await page.evaluate(() => {
     const { hass } = window.__test;
     hass.set('light.demo_hall_ceiling', { ...hass.states['light.demo_hall_ceiling'], state: 'on', attributes: { ...hass.states['light.demo_hall_ceiling'].attributes, brightness: 200 } });
@@ -1400,4 +1400,145 @@ test('the garage door draws its sections and windows, slides up and back with th
   expect(errors).toEqual([]);
   expect(consoleErrors).toEqual([]);
   expectSameOrigin(urls, page.url());
+});
+
+/* ---------- v0.7.0: the house modes pop-up and the plan's header button ---------- */
+
+const badge = (page) => page.locator('house-control-card .home-badge');
+const modeRows = (page) => page.locator('house-control-card .hc-confirm .hc-mode');
+const modeStates = (page) => modeRows(page).evaluateAll((rows) => rows.map((r) => [r.querySelector('.hc-mode-name').textContent, r.getAttribute('aria-checked')]));
+
+for (const size of [{ name: 'phone', width: 430, height: 932 }, { name: 'desktop', width: 1440, height: 900 }]) {
+  test(`the home badge opens the house modes, centred, live, and closes with Done, the scrim or Esc (${size.name})`, async ({ page }, info) => {
+    test.setTimeout(120000);
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await trapDialogs(page);
+    const urls = recordRequests(page);
+    const errors = await open(page);
+    await resetCalls(page);
+    // Holiday Mode is on in the mock: the badge shows it, and so does the header line
+    await expect(badge(page)).toHaveClass(/\bactive\b/);
+    await expect(page.locator('house-control-card .home-sub .modes-on')).toHaveText(' · Holiday Mode');
+    await page.screenshot({ path: info.outputPath(`header-${size.name}.png`) });
+
+    // 1. a tap opens it, centred, with three rows in Home Assistant's states
+    await badge(page).click();
+    const dialog = confirmSheet(page);
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => dialog.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+    await expect(dialog.locator('.sheet-name')).toHaveText('House modes');
+    await expect(dialog.locator('.sheet-sub')).toHaveText('Holiday Mode on');
+    expect(await dialog.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('24px'); // the confirmation dialog's look
+    await expect(modeRows(page)).toHaveCount(3);
+    expect(await modeStates(page)).toEqual([['Guest Mode', 'false'], ['Holiday Mode', 'true'], ['Vacation Mode', 'false']]);
+    await expect(dialog.locator('.hc-confirm-actions button')).toHaveText(['Done']);
+    const box = await dialog.boundingBox();
+    expect(Math.abs(box.x + box.width / 2 - size.width / 2)).toBeLessThanOrEqual(40);
+    expect(Math.abs(box.y + box.height / 2 - size.height / 2)).toBeLessThanOrEqual(40);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: info.outputPath(`modes-${size.name}.png`) });
+
+    // 2. a tap on a row: exactly one homeassistant.toggle with its entity; the switch follows
+    await modeRows(page).nth(0).click();
+    await expect.poll(() => calls(page)).toEqual([{ domain: 'homeassistant', service: 'toggle', data: { entity_id: 'input_boolean.demo_guest_mode' } }]);
+    await expect(modeRows(page).nth(0)).toHaveAttribute('aria-checked', 'true');
+    // ...and a tap on the switch itself is the same single call
+    await resetCalls(page);
+    await modeRows(page).nth(2).locator('.hc-switch').click();
+    await expect.poll(() => calls(page)).toEqual([{ domain: 'homeassistant', service: 'toggle', data: { entity_id: 'input_boolean.demo_vacation_mode' } }]);
+    await page.waitForTimeout(300);
+    expect(await calls(page)).toHaveLength(1);
+
+    // 3. a change in Home Assistant while it is open moves the switch
+    await resetCalls(page);
+    await setState(page, 'input_boolean.demo_holiday_mode', 'off');
+    await expect(modeRows(page).nth(1)).toHaveAttribute('aria-checked', 'false');
+    await expect(dialog.locator('.sheet-sub')).toHaveText('Guest Mode, Vacation Mode on');
+    await expect(page.locator('house-control-card .home-sub .modes-on')).toHaveText(' · Guest Mode, Vacation Mode');
+    await setState(page, 'input_boolean.demo_holiday_mode', 'on');
+    await expect(modeRows(page).nth(1)).toHaveAttribute('aria-checked', 'true');
+    expect(await calls(page)).toEqual([]);
+
+    // 4. Done, the scrim and Esc each close it
+    await dialog.locator('button', { hasText: 'Done' }).click();
+    await expect(confirmLayer(page)).toHaveCount(0);
+    await badge(page).click();
+    await expect(confirmSheet(page)).toBeVisible();
+    await page.mouse.click(12, size.height - 12); // on the scrim, outside the dialog
+    await expect(confirmLayer(page)).toHaveCount(0);
+    await badge(page).click();
+    await expect(confirmSheet(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(confirmLayer(page)).toHaveCount(0);
+    expect(await calls(page)).toEqual([]);
+
+    // every mode off: the badge goes quiet
+    for (const id of ['guest', 'holiday', 'vacation']) await setState(page, `input_boolean.demo_${id}_mode`, 'off');
+    await expect(badge(page)).not.toHaveClass(/\bactive\b/);
+    await expect(page.locator('house-control-card .home-sub .modes-on')).toHaveCount(0);
+    expect(await page.evaluate(() => window.__dialogs)).toEqual([]);
+    expect(errors).toEqual([]);
+    expectSameOrigin(urls, page.url());
+  });
+}
+
+test('the plan\'s header button asks first: Cancel runs nothing, Confirm runs its script once', async ({ page }, info) => {
+  await page.setViewportSize({ width: 430, height: 932 });
+  await trapDialogs(page);
+  const errors = await open(page);
+  await resetCalls(page);
+  const button = page.locator('house-control-card .top .power');
+  await expect(button).toHaveCount(1);
+  await expect(button).toHaveAttribute('aria-label', 'Unoccupied');
+  await expect(button).toHaveAttribute('title', 'Unoccupied');
+  await button.click();
+  const dialog = confirmSheet(page);
+  await expect(dialog.locator('.sheet-name')).toHaveText('Unoccupied');
+  await expect(dialog.locator('.sheet-sub')).toHaveText('Set the whole house to unoccupied?');
+  await expect(dialog.locator('.hc-confirm-actions button')).toHaveText(['Cancel', 'Confirm']);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: info.outputPath('header-action-confirm.png') });
+  await dialog.locator('.hc-confirm-cancel').click();
+  await expect(confirmLayer(page)).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(await calls(page)).toEqual([]);
+  await button.click();
+  await confirmSheet(page).locator('.hc-confirm-ok').click();
+  await expect.poll(() => calls(page)).toEqual([{ domain: 'script', service: 'turn_on', data: { entity_id: 'script.demo_unoccupied_whole_house' } }]);
+  await page.waitForTimeout(400);
+  expect(await calls(page)).toHaveLength(1);
+  expect(await page.evaluate(() => window.__dialogs)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('without "header" the badge does nothing and the power button still switches every light', async ({ page }) => {
+  await open(page, '?header=none');
+  await resetCalls(page);
+  const b = badge(page);
+  expect(await b.evaluate((el) => el.tagName)).toBe('DIV');
+  await expect(b.locator('.badge-dot')).toHaveCount(0);
+  await b.click({ force: true });
+  await page.waitForTimeout(300);
+  await expect(confirmLayer(page)).toHaveCount(0);
+  await expect(page.locator('house-control-card .home-sub .modes-on')).toHaveCount(0);
+  expect(await calls(page)).toEqual([]);
+  const power = page.locator('house-control-card .top .power');
+  await expect(power).toHaveAttribute('aria-label', 'Toggle everything');
+  // the desk lamp is on in the mock: the power button turns everything off, no dialog
+  await power.click();
+  await expect(confirmLayer(page)).toHaveCount(0);
+  await expect.poll(() => calls(page)).toContainEqual({ domain: 'switch', service: 'turn_off', data: { entity_id: 'switch.demo_desk_lamp' } });
+  await page.waitForTimeout(1200);
+  await resetCalls(page);
+  await power.click(); // and everything on again
+  await expect.poll(async () => (await calls(page)).filter((c) => c.service === 'turn_on').length).toBeGreaterThan(5);
+  for (const c of await calls(page)) expect(['light', 'switch']).toContain(c.domain);
+});
+
+test('header.action: false leaves no button at the top right', async ({ page }) => {
+  await open(page, '?header_action=off');
+  await expect(page.locator('house-control-card .top .power')).toHaveCount(0);
+  await expect(page.locator('house-control-card .top .round')).toHaveCount(1); // the ⋮ menu stays
+  await expect(page.locator('house-control-card .pill')).toHaveText(['All on', 'All off']);
+  await expect(page.locator('house-control-card .home-badge.modes')).toHaveCount(1); // modes are unaffected
 });

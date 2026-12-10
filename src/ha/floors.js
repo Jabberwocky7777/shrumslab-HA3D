@@ -26,6 +26,16 @@ function normalizeAction(a, i, floor, exists) {
   const what = `Floor "${floor}" action "${a?.id ?? `#${i + 1}`}"`;
   need(a && typeof a === 'object', `Floor "${floor}" action #${i + 1} must be an object`);
   need(typeof a.id === 'string' && a.id, `Floor "${floor}" action #${i + 1} is missing an "id"`);
+  return normalizeButton(a, what, exists);
+}
+
+/**
+ * The rules of a floor button (and of the header's button): an icon, exactly one of `run` (a script
+ * or scene), `builtin` (all_on / all_off) or `toggle` (an input_boolean), and the optional
+ * `confirmation` and `active_when`. `allowToggle: false` refuses `toggle`.
+ */
+export function normalizeButton(a, what, exists = () => {}, { allowToggle = true } = {}) {
+  need(allowToggle || a.toggle == null, `${what}: "toggle" is not supported here; use "run" (a script or scene) or "builtin"`);
   need(a.icon == null || (typeof a.icon === 'string' && hasIcon(a.icon)), `${what} has unknown icon "${a.icon}"`);
   need(a.run !== '', `${what} has no script or scene to run yet`);
   need(a.toggle !== '', `${what} has no helper to toggle yet`);
@@ -33,7 +43,8 @@ function normalizeAction(a, i, floor, exists) {
   const hasBuiltin = a.builtin != null && a.builtin !== '';
   const hasToggle = a.toggle != null;
   const kinds = [hasRun, hasBuiltin, hasToggle].filter(Boolean).length;
-  need(kinds === 1, `${what} needs exactly one of "run" (a script or scene), "builtin" (${BUILTIN_ACTIONS.join(' or ')}) or "toggle" (an input_boolean), not ${kinds ? 'several' : 'none'}`);
+  const choices = `"run" (a script or scene)${allowToggle ? ',' : ' or'} "builtin" (${BUILTIN_ACTIONS.join(' or ')})${allowToggle ? ' or "toggle" (an input_boolean)' : ''}`;
+  need(kinds === 1, `${what} needs exactly one of ${choices}, not ${kinds ? 'several' : 'none'}`);
   if (hasRun) {
     need(typeof a.run === 'string' && ENTITY_ID.test(a.run) && RUN_DOMAINS.has(domainOf(a.run)),
       `${what}: "run" may only be a script.* or scene.* entity, not "${a.run}"`);

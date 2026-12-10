@@ -9,6 +9,7 @@ import { applyLiveFields } from './live-fields.js';
 import { defaultIcon } from './mapping.js';
 import { applyFloors } from './floors.js';
 import { applyRoomFields } from './rooms.js';
+import { applyHeader } from './header.js';
 
 export { ConfigError };
 
@@ -172,6 +173,7 @@ export function validatePlan(raw, { states = null, unit = '°C' } = {}) {
   });
 
   applyLiveFields(raw, config, { exists }); // sensors, locks, garage doors, people, fans, TVs, power
+  applyHeader(raw, config, { exists }); // the house modes pop-up and the top-right button
   return { config, warnings };
 }
 

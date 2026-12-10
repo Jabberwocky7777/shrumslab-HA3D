@@ -33,6 +33,62 @@ the south wall.
 | `outdoorTemp` | `27` | Only used to simulate the room temperature of an AC with nothing linked |
 | `camera` | `{ "azimuth": 34, "elevation": 47 }` | Default view; the walls facing the camera are cut away |
 | `floors` | one floor | The storeys of the house, see [`floors`](#floors-new-in-this-card) |
+| `header` | none | The house modes pop-up and the top-right button, see [`header`](#header-new-in-v070) |
+
+## `header` (new in v0.7.0)
+
+Two optional additions to the card's header. Without `header` the header is exactly as before:
+the round home badge at the top left is only a picture and the blue button at the top right turns
+everything on or off.
+
+```json
+"header": {
+  "modes": {
+    "title": "House modes",
+    "items": [
+      { "entity": "input_boolean.your_guest_mode",    "name": "Guest Mode",    "icon": "users" },
+      { "entity": "input_boolean.your_holiday_mode",  "name": "Holiday Mode",  "icon": "sparkles" },
+      { "entity": "input_boolean.your_vacation_mode", "name": "Vacation Mode", "icon": "plane" }
+    ]
+  },
+  "action": {
+    "name": "Unoccupied", "icon": "moon", "run": "script.your_unoccupied_whole_house",
+    "confirmation": { "text": "Set the whole house to unoccupied?" }
+  }
+}
+```
+
+**`modes`** makes the home badge a button. Tapping it opens a pop-up with one row per mode: its
+icon, its name and a switch. A tap on the row (or its switch) calls `homeassistant.toggle` on that
+entity; the switch moves only when Home Assistant's state does, and follows changes made elsewhere
+while the pop-up is open. **Done**, a tap outside the pop-up or Esc closes it. It is the same dialog
+as a floor button's confirmation: centred on the screen, in the card's look and theme.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `title` | `"Modes"` | The pop-up's title and the badge's label |
+| `items` | | At least one mode |
+| `items[].entity` | | An `input_boolean.*` or `switch.*`. Nothing else is allowed, and a sensitive device (lock, cover, alarm...) is always refused |
+| `items[].name` | its friendly name | The row's name |
+| `items[].icon` | `switch` | Any card icon, such as `users`, `sparkles`, `plane`, `moon`, `bed`, `home` |
+
+While any mode is on, the badge shows a small blue dot and the header line adds their names, the
+way it adds who is away: "3 of 12 lights on · Holiday Mode".
+
+**`action`** replaces the top-right power button with a button of your own. It takes a floor
+button's fields and rules (see [floor buttons](#floors-new-in-this-card)), without `id` and `toggle`:
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Required: the button's label for screen readers and its tooltip |
+| `icon` | The round button's icon (default `sun`, or `moon` for `all_off`) |
+| `run` | A `script.*` or `scene.*`, started with `script.turn_on` / `scene.turn_on` |
+| `builtin` | Instead of `run`: `all_on` or `all_off` for every plan light in the house (never a sensitive device) |
+| `confirmation` | `true` or `{ "text": "..." }`: ask first in the card's dialog |
+| `active_when` | The button turns blue while these states match, as on floor buttons |
+
+`"action": false` removes the button. The ⚙ menu (Edit home, Import, Export) and the list's
+All on / All off stay as they are either way.
 
 ## `floors` (new in this card)
 
@@ -465,7 +521,8 @@ never does. Floor buttons with `run` take `active_when` the same way.
 The card refuses a plan that doesn't add up and says why: unknown rooms, duplicate ids, openings that
 aren't axis-aligned, malformed entity ids, a sensitive entity with `toggle`, a `run` that isn't a
 script or scene, a room on an unknown floor, a floor button without exactly one of `run`, `builtin`
-and `toggle`, a `toggle` that is not an `input_boolean.*`, a `confirmation` that is not `true` or
+and `toggle`, a `toggle` that is not an `input_boolean.*`, a header mode that is not an
+`input_boolean.*` or `switch.*`, a header `action` without a `name` or with a bad `run`, a `confirmation` that is not `true` or
 `{ "text": ... }`, a `part_of` that names an unknown room, a part or a room on another floor, a
 `placeholder` with a `link`, a `bowl` or `spin` on a light that is not a fan, an action that would reach a sensitive device, a sensor of the wrong domain (a `contact`
 that is not a `binary_sensor.*`, a garage door without its `cover`...). A linked entity that doesn't exist (yet) in Home Assistant is only a warning: its

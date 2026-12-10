@@ -247,6 +247,59 @@
   .hc-confirm, .hc-confirm-scrim { transition: none !important; transform: none !important; }
 }
 
+/* ---------- header: the house modes badge and pop-up ---------- */
+
+/* the badge as a button (header.modes): the .home row ignores the pointer, the badge takes it */
+.hc-root .home-badge.modes { position: relative; pointer-events: auto; cursor: pointer; transition: transform 260ms var(--spring), color 200ms, border-color 200ms; }
+.hc-root .home-badge.modes:active { transform: scale(0.92); }
+.hc-root .home-badge.modes.active { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.home-badge .badge-dot {
+  position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 2px var(--bg), 0 0 8px var(--accent);
+  opacity: 0; transform: scale(0.4); transition: opacity 180ms ease, transform 220ms var(--spring);
+}
+.home-badge.active .badge-dot { opacity: 1; transform: none; }
+.home-sub .modes-on { color: var(--text); }
+
+.hc-confirm-actions.single { grid-template-columns: 1fr; }
+.hc-modes { display: flex; flex-direction: column; gap: 8px; margin: -4px 0; }
+.hc-mode {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px;
+  padding: 8px 12px 8px 8px; border-radius: 16px; text-align: left;
+  background: var(--glass-hi); border: 1px solid var(--line);
+  transition: transform 260ms var(--spring), background 200ms, border-color 200ms;
+}
+.hc-mode:active { transform: scale(0.98); }
+.hc-mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hc-root .hc-mode .bubble,
+.hc-root.ios .hc-mode .bubble {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  color: var(--muted); background: color-mix(in srgb, var(--text) 8%, transparent);
+  transition: color 200ms, background 200ms;
+}
+.hc-mode-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hc-mode-name { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-mode-state { font-size: 12.5px; color: var(--muted); }
+.hc-switch {
+  flex: none; position: relative; width: 46px; height: 28px; border-radius: 14px;
+  background: color-mix(in srgb, var(--text) 20%, transparent);
+  transition: background 200ms ease;
+}
+.hc-switch-knob {
+  position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+  background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 220ms var(--spring);
+}
+.hc-mode.on { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 14%, var(--glass-hi)); }
+.hc-root .hc-mode.on .bubble, .hc-root.ios .hc-mode.on .bubble { color: #fff; background: linear-gradient(180deg, #5aa2ff, #2f7bf2); }
+.hc-mode.on .hc-switch { background: linear-gradient(180deg, #5aa2ff, #2f7bf2); }
+.hc-mode.on .hc-switch-knob { transform: translateX(18px); }
+.hc-mode.unavailable { opacity: 0.5; cursor: default; }
+.hc-mode.unavailable:active { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .hc-mode, .hc-switch, .hc-switch-knob, .home-badge .badge-dot { transition: none !important; }
+}
+
 /* ---------- reduced motion: no fly-in, pulses or sliding; the 3D side is in world.js ---------- */
 
 @media (prefers-reduced-motion: reduce) {

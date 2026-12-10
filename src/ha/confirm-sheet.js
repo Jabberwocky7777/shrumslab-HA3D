@@ -1,4 +1,5 @@
-// The card's own "are you sure?" for floor buttons with `confirmation`: a small dialog centred in
+// The card's own dialogs: the "are you sure?" for floor and header buttons with `confirmation`, and
+// the house modes pop-up of the home badge. One look for both: a small dialog centred in
 // the visible screen (never under the notch or the home indicator), in the card's look: the glass
 // background, the button's icon in the round bubble, Cancel and the blue Confirm side by side. Never
 // window.confirm and never Home Assistant's dialog. Cancel, a tap on the scrim or Esc closes it.
@@ -30,31 +31,29 @@ export function fitToViewport(layer, view = globalThis.visualViewport) {
 }
 
 /**
- * Shows the dialog inside `host` (the card's `.card`, so it takes the card's colours).
- * `onConfirm` runs once, only after Confirm. Returns { el, close() }; a second one replaces the first.
+ * The dialog shell both sheets share: the scrim, the glass box centred in the visible screen, the
+ * icon bubble with a title and a line under it, an optional body, and a row of buttons. `buttons`
+ * gets `close` and returns the buttons; `focus` picks the one that starts focused. A tap on the
+ * scrim or Esc closes it. A second dialog replaces the first. Returns { el, dialog, sub, close() }.
  */
-export function openConfirmSheet(host, { name, iconName = 'sparkles', text, confirmLabel = 'Confirm', onConfirm }) {
-  host.querySelector(':scope > .hc-confirm-layer')?.remove();
+function openDialog(host, { name, iconName, text, role = 'dialog', body = null, buttons, focus, onClose = () => {} }) {
+  const prev = host.querySelector(':scope > .hc-confirm-layer');
+  prev?.hcClose?.(); // its listeners go with it
+  prev?.remove();
   let done = false;
   const listeners = new AbortController();
 
-  const cancel = h('button.hc-confirm-cancel', { type: 'button', onclick: () => { haptic('light'); close(); } }, 'Cancel');
-  const confirm = h('button.round.power.on.hc-confirm-ok', {
-    type: 'button',
-    onclick: () => {
-      if (done) return;
-      haptic('medium');
-      close();
-      onConfirm();
-    },
-  }, confirmLabel);
-  const dialog = h('section.hc-confirm', { role: 'alertdialog', 'aria-modal': 'true', 'aria-label': name },
+  const btns = buttons(close);
+  const sub = h('div.sheet-sub', text);
+  const dialog = h('section.hc-confirm', { role, 'aria-modal': 'true', 'aria-label': name },
     h('div.sheet-head',
       h('div.bubble', icon(iconName, 19)),
-      h('div.sheet-title', h('div.sheet-name', name), h('div.sheet-sub', text))),
-    h('div.hc-confirm-actions', cancel, confirm));
+      h('div.sheet-title', h('div.sheet-name', name), sub)),
+    body,
+    h(`div.hc-confirm-actions${btns.length === 1 ? '.single' : ''}`, ...btns));
   const scrim = h('div.hc-confirm-scrim', { onclick: () => close() });
   const layer = h('div.hc-confirm-layer', scrim, dialog);
+  layer.hcClose = () => close();
   host.append(layer);
 
   const fit = () => fitToViewport(layer);
@@ -66,7 +65,7 @@ export function openConfirmSheet(host, { name, iconName = 'sparkles', text, conf
   // A short fade and scale-in: flush the start state, then open (no frame needed).
   void getComputedStyle(dialog).opacity;
   layer.classList.add('open');
-  cancel.focus({ preventScroll: true });
+  (focus?.(btns) ?? btns[0])?.focus({ preventScroll: true });
 
   // Esc closes it, before the card's own Esc handling (which would close a device sheet).
   window.addEventListener('keydown', (ev) => {
@@ -82,7 +81,87 @@ export function openConfirmSheet(host, { name, iconName = 'sparkles', text, conf
     layer.classList.remove('open');
     layer.classList.add('closing');
     setTimeout(() => layer.remove(), CLOSE_MS);
+    onClose();
   }
 
-  return { el: layer, close };
+  return { el: layer, dialog, sub, close, isOpen: () => !done };
+}
+
+/**
+ * Shows the "are you sure?" dialog inside `host` (the card's `.card`, so it takes the card's colours).
+ * `onConfirm` runs once, only after Confirm. Returns { el, close() }; a second one replaces the first.
+ */
+export function openConfirmSheet(host, { name, iconName = 'sparkles', text, confirmLabel = 'Confirm', onConfirm }) {
+  let confirmed = false;
+  const { el, close } = openDialog(host, {
+    name, iconName, text, role: 'alertdialog',
+    buttons: (closeIt) => [
+      h('button.hc-confirm-cancel', { type: 'button', onclick: () => { haptic('light'); closeIt(); } }, 'Cancel'),
+      h('button.round.power.on.hc-confirm-ok', {
+        type: 'button',
+        onclick: () => {
+          if (confirmed) return;
+          confirmed = true;
+          haptic('medium');
+          closeIt();
+          onConfirm();
+        },
+      }, confirmLabel),
+    ],
+    focus: ([cancel]) => cancel, // the safe choice starts focused
+  });
+  return { el, close };
+}
+
+const UNAVAILABLE = new Set(['unavailable', 'unknown']);
+
+/** The line under the modes title: which of them are on. */
+export function modesSummary(items, states) {
+  const on = items.filter((m) => states?.[m.entity]?.state === 'on');
+  if (!on.length) return 'All off';
+  if (on.length === items.length && items.length > 1) return 'All on';
+  return `${on.map((m) => m.name).join(', ')} on`;
+}
+
+/**
+ * The house modes pop-up (header `modes`): the same dialog, one row per mode with its icon, name
+ * and a switch that follows Home Assistant. A tap on a row (switch included) calls `onToggle(item)`
+ * once; the switch only moves when Home Assistant's state does (`update(states)`). Done, a tap on
+ * the scrim or Esc closes it. Returns { el, close(), update(states), isOpen() }.
+ */
+export function openModesSheet(host, { title, items, states, nameOf = (m) => m.name, onToggle, onClose }) {
+  const rows = items.map((m) => {
+    const sw = h('span.hc-switch', { 'aria-hidden': 'true' }, h('span.hc-switch-knob'));
+    const state = h('span.hc-mode-state');
+    const row = h('button.hc-mode', {
+      type: 'button', role: 'switch', 'aria-checked': 'false', 'data-entity': m.entity,
+      onclick: () => {
+        if (row.disabled) return;
+        haptic('medium');
+        onToggle(m);
+      },
+    }, h('span.bubble', icon(m.icon, 18)), h('span.hc-mode-text', h('span.hc-mode-name', nameOf(m)), state), sw);
+    return { m, row, state };
+  });
+  const list = h('div.hc-modes', ...rows.map((r) => r.row));
+  const sheet = openDialog(host, {
+    name: title, iconName: 'home', text: '', body: list, onClose,
+    buttons: (closeIt) => [h('button.round.power.on.hc-confirm-ok', { type: 'button', onclick: () => { haptic('light'); closeIt(); } }, 'Done')],
+  });
+
+  function update(next) {
+    for (const { m, row, state } of rows) {
+      const st = next?.[m.entity]?.state;
+      const on = st === 'on';
+      const missing = st == null || UNAVAILABLE.has(st);
+      row.setAttribute('aria-checked', String(on));
+      row.classList.toggle('on', on);
+      row.disabled = missing;
+      row.classList.toggle('unavailable', missing);
+      state.textContent = missing ? 'Unavailable' : on ? 'On' : 'Off';
+    }
+    sheet.sub.textContent = modesSummary(items, next);
+  }
+  update(states);
+  return { el: sheet.el, close: sheet.close, update, isOpen: sheet.isOpen };
 }

@@ -13,7 +13,8 @@ import { EntityMarker } from './markers.js';
 import { entityTile, runAction, lookOf, labelOf } from './entities.js';
 import { domainOf, RUN_DOMAINS, canBulk } from './sensitive.js';
 import { defaultFloor, floorLights, confirmationText } from './floors.js';
-import { openConfirmSheet } from './confirm-sheet.js';
+import { openConfirmSheet, openModesSheet } from './confirm-sheet.js';
+import { MODE_DOMAINS } from './header.js';
 import { createFloorBar } from './floor-bar.js';
 import { DEFAULT_QUALITY } from './light-pool.js';
 import { isActive } from './conditions.js';
@@ -268,6 +269,54 @@ function buildUi(card, plan, firstHass) {
       .catch((e) => { haptic('error'); toast(`${name}: ${e.message}`); });
   }
 
+  /* ---------- header: house modes and the top-right button ---------- */
+
+  const modes = config.header.modes;
+  const modeName = (m) => m.name || hass.states[m.entity]?.attributes?.friendly_name || m.entity;
+  const activeModes = () => (modes ? modes.items.filter((m) => hass.states[m.entity]?.state === 'on') : []);
+  let modesSheet = null;
+  // A mode's row: homeassistant.toggle on an input_boolean or a switch, never anything else.
+  function toggleMode(m) {
+    if (!MODE_DOMAINS.has(domainOf(m.entity))) return; // validation already refuses anything else
+    hass.callService('homeassistant', 'toggle', { entity_id: m.entity })
+      .catch((e) => { haptic('error'); toast(`${modeName(m)}: ${e.message}`); });
+  }
+  const badge = modes ? h('button.home-badge.modes', {
+    type: 'button', title: modes.title, 'aria-label': modes.title, 'aria-haspopup': 'dialog',
+    onclick: () => {
+      haptic('light');
+      modesSheet = openModesSheet(panel.card, {
+        title: modes.title, items: modes.items, states: hass.states, nameOf: modeName,
+        onToggle: toggleMode,
+        onClose: () => { modesSheet = null; },
+      });
+    },
+  }, icon('home', 17), h('span.badge-dot', { 'aria-hidden': 'true' })) : null;
+  function syncModes() {
+    if (!badge) return;
+    const on = activeModes();
+    badge.classList.toggle('active', on.length > 0);
+    badge.setAttribute('aria-label', on.length ? `${modes.title}: ${on.map(modeName).join(', ')} on` : modes.title);
+    if (modesSheet?.isOpen()) modesSheet.update(hass.states);
+  }
+
+  // The plan's top-right button, with the floor buttons' rules: a script or scene, or every light
+  // in the house on or off (never a sensitive device), behind its confirmation when it has one.
+  const headerAction = config.header.action;
+  function performHeaderAction(a) {
+    if (a.run) { runEntity(a.name, a.run); return; }
+    const on = a.builtin === 'all_on';
+    for (const l of config.lights) if (!l.placeholder && (!haLink(l) || canBulk(haLink(l)))) store.setLight(l.id, { on });
+  }
+  const headerButton = config.header.hideAction ? false : headerAction ? {
+    name: headerAction.name, icon: headerAction.icon,
+    active: () => isActive(headerAction.activeWhen, hass.states),
+    run() {
+      if (!headerAction.confirmation) { performHeaderAction(headerAction); return; }
+      openConfirmSheet(panel.card, { name: headerAction.name, iconName: headerAction.icon, text: confirmationText(headerAction), onConfirm: () => performHeaderAction(headerAction) });
+    },
+  } : undefined;
+
   /* ---------- floors ---------- */
 
   const firstFloor = defaultFloor(config);
@@ -330,12 +379,16 @@ function buildUi(card, plan, firstHass) {
     roomNote: (id) => live.roomReading(id),
     lightNote: (cfg, on) => live.lightPower(cfg, on),
     roomsTrailer: heatToggle,
+    badge,
+    headerButton,
     headerExtra() {
       const out = [];
       const watts = card._config.power ? wattsLabel(hass.states[card._config.power]) : null;
       if (watts) out.push(h('span.house-power', ` · ${watts}`));
       const away = live.away();
       if (away.length) out.push(h('span.away', ` · ${away.join(', ')} away`));
+      const on = activeModes();
+      if (on.length) out.push(h('span.modes-on', ` · ${on.map(modeName).join(', ')}`));
       return out;
     },
   });
@@ -443,6 +496,8 @@ function buildUi(card, plan, firstHass) {
     ...config.scenes.flatMap((s) => s.activeWhen || []).map((c) => c.entity),
     ...config.floors.flatMap((f) => f.actions.flatMap((a) => a.activeWhen || [])).map((c) => c.entity),
     ...liveEntities(config),
+    ...(modes ? modes.items.map((m) => m.entity) : []),
+    ...(headerAction?.activeWhen || []).map((c) => c.entity),
     ...(card._config.power ? [card._config.power] : []),
     ...(sunOn ? ['sun.sun'] : []),
   ];
@@ -459,6 +514,7 @@ function buildUi(card, plan, firstHass) {
     const entities = syncEntities(force);
     const conditions = conditionsChanged();
     if (conditions || force) {
+      syncModes();
       live.sync(hass.states, hass.areas);
       if (live.spinChanged()) world.interact();
       if (sunOn) world.setDaylight(daylightOf(hass.states['sun.sun']));

@@ -6,6 +6,21 @@
   "camera": { "azimuth": 30, "elevation": 48 },
   "outdoorTemp": 24,
 
+  "header": {
+    "modes": {
+      "title": "House modes",
+      "items": [
+        { "entity": "input_boolean.demo_guest_mode", "name": "Guest Mode", "icon": "users" },
+        { "entity": "input_boolean.demo_holiday_mode", "name": "Holiday Mode", "icon": "sparkles" },
+        { "entity": "input_boolean.demo_vacation_mode", "name": "Vacation Mode", "icon": "plane" }
+      ]
+    },
+    "action": {
+      "name": "Unoccupied", "icon": "moon", "run": "script.demo_unoccupied_whole_house",
+      "confirmation": { "text": "Set the whole house to unoccupied?" }
+    }
+  },
+
   "floors": [
     { "id": "main", "name": "Main", "level": 0,
       "actions": [

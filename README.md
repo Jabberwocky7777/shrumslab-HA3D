@@ -20,6 +20,8 @@ Assistant phone app.
 - 📺 **Other devices** (TV, thermostat, fan, lock, garage door, camera...) as glowing icons and tiles
   that open Home Assistant's own dialogs.
 - 🎬 **Scenes**: house-control's light scenes, or buttons that run a Home Assistant script or scene.
+- 🧭 **Header**: the home badge opens your house modes (guest, holiday...) as switches, and the
+  top-right button can run your own script or scene. See [Header](#header).
 - ✏️ **Visual editor** for admins, saved straight into the dashboard. Import and export as a file.
   The card's options have Home Assistant's own editor too, with an **Edit home…** button.
 - 🚪 **The house as it is**: doors swing open with their sensors, locks show on doors, sectional
@@ -169,6 +171,35 @@ The plan format is house-control's, with Home Assistant links and a new `entitie
   `opener` for their look), `occupancy` and `temperature` on rooms, `people`, `spin` and `power` on lights,
   and an `entity` on a TV. See [what the house is doing](https://github.com/Jabberwocky7777/shrumslab-HA3D/blob/main/docs/plan-format.md#what-the-house-is-doing-new-in-this-card).
 
+### Header
+
+The plan's optional `header` adds two things to the card's header:
+
+```yaml
+plan:
+  header:
+    modes:
+      title: House modes          # optional; default "Modes"
+      items:
+        - { entity: input_boolean.your_guest_mode,    name: Guest Mode,    icon: users }
+        - { entity: input_boolean.your_holiday_mode,  name: Holiday Mode,  icon: sparkles }
+        - { entity: input_boolean.your_vacation_mode, name: Vacation Mode, icon: plane }
+    action:
+      name: Unoccupied
+      icon: moon
+      run: script.your_unoccupied_whole_house
+      confirmation: { text: Set the whole house to unoccupied? }
+```
+
+- **`modes`**: tapping the home badge opens a pop-up with a live switch per mode; a tap calls
+  `homeassistant.toggle`. Only `input_boolean.*` and `switch.*` are allowed. While a mode is on,
+  the badge shows a dot and the header line names it.
+- **`action`**: the top-right button runs a `script.*` or `scene.*` (or `builtin: all_on` /
+  `all_off`), asking first when it has a `confirmation`. `action: false` hides the button.
+
+Without `header` the badge is only a picture and the button turns everything on or off, as before.
+See [header](https://github.com/Jabberwocky7777/shrumslab-HA3D/blob/main/docs/plan-format.md#header-new-in-v070).
+
 ### Editing
 
 Every way to change the plan needs a Home Assistant **administrator**. Others see the card but not
@@ -214,7 +245,7 @@ camera jumps instead of gliding.
 Locks, alarm panels, covers (garage doors, gates, blinds: all covers), valves, sirens and cameras are
 **never one-tap**. Tapping, holding or double-tapping one always opens Home Assistant's own more-info
 dialog, which handles codes and confirmations. The card refuses a plan that tries to `toggle` one or
-reach one with `perform-action` (also through `target`), and no scene,
+reach one with `perform-action` (also through `target`) or make one a header mode, and no scene,
 "All on", "All off" or the power button ever reaches them: bulk actions only change `light`,
 `switch`, `fan`, `climate` and `media_player`. Scenes may run your own `script.*` and `scene.*`.
 

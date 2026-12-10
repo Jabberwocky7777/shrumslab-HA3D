@@ -20,6 +20,8 @@
       const many = params.get('plan') === 'many';
       const config = { type: 'custom:house-control-card', ...(many ? { plan: manyLightsPlan() } : Card.getStubConfig()), height: '100vh' };
       if (params.get('quality')) config.quality = params.get('quality');
+      if (!many && params.get('header') === 'none') delete config.plan.header; // ?header=none: the v0.6 header
+      if (!many && params.get('header_action') === 'off') config.plan.header.action = false; // ?header_action=off: no button
       if (!many) config.power = 'sensor.demo_house_power';
       if (params.get('sun')) config.sun = true; // ?sun=1
       if (params.get('full_bleed')) config.full_bleed = true; // ?full_bleed=1

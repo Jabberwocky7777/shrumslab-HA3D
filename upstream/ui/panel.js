@@ -45,7 +45,10 @@ function acTemperatureColor(target, cfg) {
 //   roomNote(roomId)      a short reading on a room's tab ("21.5°"), or null
 //   lightNote(cfg, on)    more on a light's tile ("18 W"), or null
 //   roomsTrailer          an element at the end of the room tabs (the heat map toggle), or null
-export function createPanel(root, config, store, { onFocus, onMenu, onScene = null, entityTile = null, availability = () => null, tempUnit = '°C', floor = null, floorBar = null, floorActions = () => [], lightAction = () => false, sceneActive = () => null, headerExtra = () => [], roomNote = () => null, lightNote = () => null, roomsTrailer = null }) {
+//   badge                 the element in place of the home badge (a button for house modes), or null
+//   headerButton          the top-right button: undefined (everything on / off), false (none) or
+//                         { name, icon, run(), active() }
+export function createPanel(root, config, store, { onFocus, onMenu, onScene = null, entityTile = null, availability = () => null, tempUnit = '°C', floor = null, floorBar = null, floorActions = () => [], lightAction = () => false, sceneActive = () => null, headerExtra = () => [], roomNote = () => null, lightNote = () => null, roomsTrailer = null, badge = null, headerButton = undefined }) {
   const { state } = store;
   const ui = { room: 'all', sheet: null, floor }; // ha3d: floor
   const roomFloor = new Map(config.rooms.map((r) => [r.id, r.storey ?? null])); // ha3d
@@ -62,7 +65,11 @@ export function createPanel(root, config, store, { onFocus, onMenu, onScene = nu
   const canvas = h('canvas', { tabindex: -1 });
   const tooltip = h('div.tooltip');
   const homeSub = h('div.home-sub');
-  const power = h('button.round.power', { title: 'Everything on / off', 'aria-label': 'Toggle everything', onclick: toggleEverything }, icon('power', 21, 2.2));
+  // ha3d: the plan's own header button, or none at all
+  const customButton = headerButton && typeof headerButton === 'object';
+  const power = headerButton === false ? null : customButton
+    ? h('button.round.power.header-action', { title: headerButton.name, 'aria-label': headerButton.name, onclick: () => { haptic('medium'); headerButton.run(); } }, icon(headerButton.icon, 21, 2.2))
+    : h('button.round.power', { title: 'Everything on / off', 'aria-label': 'Toggle everything', onclick: toggleEverything }, icon('power', 21, 2.2));
   const gear = h('button.round', { title: 'Floor plan', 'aria-label': 'Floor plan menu', onclick: () => onMenu(gear) }, icon('settings', 17));
   // ha3d: the AI Access badge is gone together with AI Access itself.
 
@@ -84,7 +91,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onScene = nu
     h('div.stage', canvas),
     h('div.tint'),
     h('header.top',
-      h('div.home', h('div.home-badge', icon('home', 17)),
+      h('div.home', badge || h('div.home-badge', icon('home', 17)), // ha3d: badge
         h('div', h('div.home-name', config.name), homeSub)),
       gear, power),
     tooltip, panel, sheet, toastEl);
@@ -597,7 +604,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onScene = nu
       multi ? h('span.house-count', ` · ${onCount} in house`) : null,
       acsOn.length ? ` · AC ${acsOn[0].target}°` : '',
       ...headerExtra()); // ha3d
-    power.classList.toggle('on', anyOn);
+    power?.classList.toggle('on', customButton ? Boolean(headerButton.active?.()) : anyOn); // ha3d
 
     for (const [id, b] of sceneButtons) {
       const own = sceneActive(config.scenes.find((x) => x.id === id)); // ha3d: active_when
