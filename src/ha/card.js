@@ -10,11 +10,12 @@ import { cardStyles } from './styles.js';
 import { validatePlan, haLink } from './validate.js';
 import { createHaBridge } from './bridge.js';
 import { EntityMarker } from './markers.js';
-import { entityTile, runAction, lookOf, labelOf } from './entities.js';
+import { entityTile, fireAction, runAction, lookOf, labelOf } from './entities.js';
 import { domainOf, RUN_DOMAINS, canBulk } from './sensitive.js';
 import { defaultFloor, floorLights, confirmationText } from './floors.js';
 import { openConfirmSheet, openModesSheet } from './confirm-sheet.js';
 import { MODE_DOMAINS } from './header.js';
+import { createAlerts } from './alerts-badge.js';
 import { createFloorBar } from './floor-bar.js';
 import { DEFAULT_QUALITY } from './light-pool.js';
 import { isActive } from './conditions.js';
@@ -317,6 +318,13 @@ function buildUi(card, plan, firstHass) {
     },
   } : undefined;
 
+  // The alerts badge next to it. What it runs has been checked by alerts.js; Home Assistant's own
+  // action handling runs it, confirmations included.
+  const alerts = config.header.alerts ? createAlerts(config.header.alerts, {
+    card, host: () => panel.card,
+    run: (action) => fireAction(card, action.entity, 'tap', action),
+  }) : null;
+
   /* ---------- floors ---------- */
 
   const firstFloor = defaultFloor(config);
@@ -380,6 +388,7 @@ function buildUi(card, plan, firstHass) {
     lightNote: (cfg, on) => live.lightPower(cfg, on),
     roomsTrailer: heatToggle,
     badge,
+    alerts: alerts?.el,
     headerButton,
     headerExtra() {
       const out = [];
@@ -465,8 +474,8 @@ function buildUi(card, plan, firstHass) {
   }, opts);
   root.addEventListener('pointercancel', () => { edge = null; }, opts);
   // Any touch, pointer or wheel input wakes the fans after a rest and runs the loop at full rate.
-  // Input on the confirmation dialog changes nothing in the 3D view: the loop may keep resting.
-  const onDialog = (ev) => ev.composedPath().some((el) => el.classList?.contains('hc-confirm-layer'));
+  // Input on the card's dialogs and the alerts badge changes nothing in the 3D view: the loop may keep resting.
+  const onDialog = (ev) => ev.composedPath().some((el) => el.classList?.contains('hc-confirm-layer') || el.classList?.contains('hc-alerts'));
   for (const type of ['pointerdown', 'pointermove', 'touchstart', 'wheel']) {
     root.addEventListener(type, (ev) => { if (!onDialog(ev)) world.interact(); }, { ...opts, passive: true });
   }
@@ -510,6 +519,7 @@ function buildUi(card, plan, firstHass) {
   }
 
   function syncNow(force = false) {
+    alerts?.sync(hass); // only its own badge and pop-up: no panel refresh, no frame
     const devices = bridge.sync(hass, store, { force });
     const entities = syncEntities(force);
     const conditions = conditionsChanged();
@@ -579,6 +589,7 @@ function buildUi(card, plan, firstHass) {
     },
     dispose() {
       listeners.abort();
+      alerts?.dispose();
       unwatchSpin();
       clearInterval(statsTimer);
       io.disconnect();

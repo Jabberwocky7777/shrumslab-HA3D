@@ -173,7 +173,7 @@ export function validatePlan(raw, { states = null, unit = '°C' } = {}) {
   });
 
   applyLiveFields(raw, config, { exists }); // sensors, locks, garage doors, people, fans, TVs, power
-  applyHeader(raw, config, { exists }); // the house modes pop-up and the top-right button
+  applyHeader(raw, config, { exists, warn: (text) => warnings.push(text) }); // the house modes pop-up, the top-right button, the alerts
   return { config, warnings };
 }
 

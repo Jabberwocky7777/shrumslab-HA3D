@@ -48,11 +48,12 @@ export const HA_ACTIONS = ['more-info', 'toggle', 'navigate', 'perform-action', 
 const CROSS_DOMAIN = new Set(['homeassistant']);
 const AREA_TARGETS = ['area_id', 'device_id', 'floor_id', 'label_id'];
 
-const list = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]);
+// Home Assistant reads "light.demo_a, lock.demo_b" as two entities and ignores upper case: so do the rules.
+const list = (v) => (v == null ? [] : Array.isArray(v) ? v : String(v).split(',')).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
 
 /** The entity ids an action object reaches: its `target.entity_id` and `data.entity_id`. */
 export function actionTargets(cfg) {
-  return [...list(cfg?.target?.entity_id), ...list(cfg?.data?.entity_id), ...list(cfg?.service_data?.entity_id)].map(String);
+  return [...list(cfg?.target?.entity_id), ...list(cfg?.data?.entity_id), ...list(cfg?.service_data?.entity_id)];
 }
 
 /**
@@ -77,6 +78,7 @@ export function actionProblem(entityId, cfg) {
     if (SENSITIVE_DOMAINS.has(domain)) return `"${service}" acts on sensitive devices and cannot run from a tap`;
     const hit = actionTargets(cfg).find(isSensitive);
     if (hit) return `cannot target the sensitive device "${hit}"`;
+    if (CROSS_DOMAIN.has(domain) && actionTargets(cfg).includes('all')) return `"${service}" with "all" reaches sensitive devices; list the entities instead`;
     if (CROSS_DOMAIN.has(domain) && AREA_TARGETS.some((k) => cfg.target?.[k] != null || cfg.data?.[k] != null)) {
       return `"${service}" with an area, device, floor or label target could reach sensitive devices; list the entities instead`;
     }

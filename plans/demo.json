@@ -18,6 +18,12 @@
     "action": {
       "name": "Unoccupied", "icon": "moon", "run": "script.demo_unoccupied_whole_house",
       "confirmation": { "text": "Set the whole house to unoccupied?" }
+    },
+    "alerts": {
+      "entity": "sensor.demo_house_alerts",
+      "acknowledge_action": {
+        "action": "perform-action", "perform_action": "script.demo_alert_acknowledge", "data": { "id": "{id}" }
+      }
     }
   },
 

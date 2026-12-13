@@ -69,6 +69,8 @@ export function demoStates() {
     plain('sun.sun', 'Sun', 'below_horizon', { elevation: -12 }),
     plain('input_boolean.demo_movie_mode', 'Movie mode', 'off'),
     plain('scene.demo_good_night', 'Good night', 'unknown'),
+    plain('sensor.demo_house_alerts', 'House alerts', '0', { alerts: [] }),
+    plain('script.demo_alert_acknowledge', 'Acknowledge an alert', 'off'),
   ]);
 }
 

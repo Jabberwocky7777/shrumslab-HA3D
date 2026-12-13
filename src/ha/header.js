@@ -1,10 +1,11 @@
-// The plan's `header`: the home badge's house modes pop-up (`modes`) and the button at the top
-// right (`action`). Without `header` the badge is only a picture and the button is upstream's
+// The plan's `header`: the home badge's house modes pop-up (`modes`), the button at the top right
+// (`action`) and the alerts badge next to it (`alerts`, see alerts.js). Without `header` the badge is only a picture and the button is upstream's
 // "everything on / off" power button, exactly as before.
 import { ConfigError } from '../../upstream/config.js';
 import { hasIcon } from '../../upstream/ui/icons.js';
 import { domainOf, isSensitive } from './sensitive.js';
 import { normalizeButton } from './floors.js';
+import { normalizeAlerts } from './alerts.js';
 
 /** What a mode may be: an on/off helper or a switch. Never a sensitive device. */
 export const MODE_DOMAINS = new Set(['input_boolean', 'switch']);
@@ -46,20 +47,21 @@ function normalizeHeaderAction(value, exists) {
 }
 
 /**
- * Adds `config.header` = { modes: { title, items } | null, action: <button> | null, hideAction }.
+ * Adds `config.header` = { modes: { title, items } | null, action: <button> | null, hideAction, alerts | null }.
  * `action: null` with `hideAction: false` is the default power button.
  */
-export function applyHeader(raw, config, { exists = () => {} } = {}) {
-  const out = { modes: null, action: null, hideAction: false };
+export function applyHeader(raw, config, { exists = () => {}, warn = () => {} } = {}) {
+  const out = { modes: null, action: null, hideAction: false, alerts: null };
   config.header = out;
   if (raw.header == null) return config;
-  need(isObject(raw.header), '"header" must be an object with "modes" and/or "action"');
-  for (const key of Object.keys(raw.header)) need(['modes', 'action'].includes(key), `"header" has unknown key "${key}" (use "modes" and "action")`);
+  need(isObject(raw.header), '"header" must be an object with "modes", "action" and/or "alerts"');
+  for (const key of Object.keys(raw.header)) need(['modes', 'action', 'alerts'].includes(key), `"header" has unknown key "${key}" (use "modes", "action" and "alerts")`);
   if (raw.header.modes != null) out.modes = normalizeModes(raw.header.modes, exists);
   if (raw.header.action != null) {
     const { hidden, action } = normalizeHeaderAction(raw.header.action, exists);
     out.hideAction = hidden;
     out.action = action;
   }
+  if (raw.header.alerts != null) out.alerts = normalizeAlerts(raw.header.alerts, { exists, warn });
   return config;
 }

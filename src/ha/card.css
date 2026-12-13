@@ -300,6 +300,59 @@
   .hc-mode, .hc-switch, .hc-switch-knob, .home-badge .badge-dot { transition: none !important; }
 }
 
+/* ---------- header: the alerts badge and pop-up ---------- */
+
+/* --alert and --alert-text are set from numbers read by alert-colors.js, never from the entity's text */
+.hc-alerts {
+  flex: none; display: flex; align-items: center; justify-content: center; gap: 5px;
+  min-width: 42px; height: 42px; padding: 0 12px 0 10px; border-radius: 999px;
+  color: var(--alert-text, #0b0f18); background: var(--alert, #ffa600);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums;
+  animation: hc-alerts-in 150ms ease-out; /* runs once each time it stops being hidden */
+}
+@keyframes hc-alerts-in { from { opacity: 0; } }
+.hc-alerts.quiet { padding: 0; color: var(--muted); background: var(--glass-hi); border-color: var(--line); }
+.hc-alerts.quiet .hc-alerts-count { display: none; }
+.hc-alerts-icon, .hc-alert-icon { flex: none; display: grid; place-items: center; }
+.card.detail .top .hc-alerts { opacity: 0; pointer-events: none; }
+.home-badge { flex: none; } /* a long home line wraps; it never squeezes the home badge */
+@media (max-width: 480px) { .top:has(.hc-alerts:not([hidden])) .house-count { display: none; } }
+/* next to the badge the home line gets narrow: its parts end in "…" instead of running under the buttons */
+.top:has(.hc-alerts:not([hidden])) .home > div:last-child { min-width: 0; }
+.top:has(.hc-alerts:not([hidden])) .home-name,
+.top:has(.hc-alerts:not([hidden])) .home-sub > span:not(.live) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.hc-confirm-close {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; border-radius: 50%;
+  color: var(--text); background: var(--glass-hi); border: 1px solid var(--line);
+}
+.hc-confirm .sheet-head:has(.hc-confirm-close) .sheet-title { flex: 1; min-width: 0; }
+.hc-confirm.hc-alerts-sheet { width: min(460px, 100%); overflow: hidden; }
+.hc-alerts-sheet > .sheet-head, .hc-alerts-sheet > .hc-confirm-actions { flex: none; }
+.hc-alert-list {
+  display: flex; flex-direction: column; gap: 8px; min-height: 0; margin: -4px 0;
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+.hc-alert {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+  min-height: 58px; padding: 8px 8px 8px 14px; border-radius: 16px;
+  background: var(--glass-hi); border: 1px solid var(--line);
+}
+.hc-alert-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--alert, #ffa600); box-shadow: 0 0 0 1px var(--line); }
+.hc-alert-icon { color: var(--muted); }
+.hc-alert-text { flex: 1 1 130px; min-width: 0; }
+.hc-alert-label { font-size: 15px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.hc-alert-area { margin-top: 1px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.hc-alert-does { display: flex; gap: 8px; margin-left: auto; }
+.hc-alert-does button {
+  min-height: 44px; padding: 0 14px; border-radius: 14px; font-size: 14px; font-weight: 600; white-space: nowrap;
+  color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); border: 1px solid var(--line);
+}
+.hc-alert-does button:active, .hc-confirm-close:active, .hc-alerts:active { opacity: 0.75; }
+.hc-alert.dim .hc-alert-dot, .hc-alert.dim .hc-alert-icon, .hc-alert.dim .hc-alert-text { opacity: 0.5; }
+.hc-alert-none { color: var(--muted); font-size: 14px; }
+
 /* ---------- reduced motion: no fly-in, pulses or sliding; the 3D side is in world.js ---------- */
 
 @media (prefers-reduced-motion: reduce) {

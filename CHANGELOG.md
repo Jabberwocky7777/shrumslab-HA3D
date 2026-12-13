@@ -2,6 +2,31 @@
 
 Earlier versions are described in their [GitHub releases](https://github.com/Jabberwocky7777/shrumslab-HA3D/releases).
 
+## 0.8.0
+
+### New
+
+- **Alerts badge**: with `header.alerts` in the plan, the header shows how many alerts are active, in
+  the colour and with the icon of the most important one. They come from a list in one entity's
+  attribute, in the format of [shrumslab-cards](https://github.com/Jabberwocky7777/shrumslab-cards)'
+  alert feed, so one sensor feeds both cards.
+- A tap opens a pop-up with every alert, **Go to** and **Acknowledge** per alert, and
+  **Acknowledge all**. It closes with ✕, a tap outside, Esc, or after 30 seconds without a touch.
+- The list is treated as untrusted: only plain colours are accepted, texts are never HTML, and an
+  alert's id cannot make the acknowledge action reach a lock or a cover.
+
+### Changed
+
+- **Stricter `perform-action` checks**, everywhere in the plan: entity ids in one comma-separated text
+  (`"light.your_lamp, lock.your_door"`) or in capitals are now recognised as sensitive devices, and
+  `homeassistant.*` services with `entity_id: all` are refused. A plan that used one of these to
+  reach a lock or cover now gets an error.
+- A long line under the home's name no longer squeezes the home badge on a phone.
+
+### Unchanged
+
+- Without `header.alerts` there is no badge and the header works as in 0.7.0.
+
 ## 0.7.0
 
 ### New

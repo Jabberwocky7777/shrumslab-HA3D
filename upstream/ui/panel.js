@@ -46,9 +46,10 @@ function acTemperatureColor(target, cfg) {
 //   lightNote(cfg, on)    more on a light's tile ("18 W"), or null
 //   roomsTrailer          an element at the end of the room tabs (the heat map toggle), or null
 //   badge                 the element in place of the home badge (a button for house modes), or null
+//   alerts                an element between the home's name and the header's buttons (the alerts badge)
 //   headerButton          the top-right button: undefined (everything on / off), false (none) or
 //                         { name, icon, run(), active() }
-export function createPanel(root, config, store, { onFocus, onMenu, onScene = null, entityTile = null, availability = () => null, tempUnit = '°C', floor = null, floorBar = null, floorActions = () => [], lightAction = () => false, sceneActive = () => null, headerExtra = () => [], roomNote = () => null, lightNote = () => null, roomsTrailer = null, badge = null, headerButton = undefined }) {
+export function createPanel(root, config, store, { onFocus, onMenu, onScene = null, entityTile = null, availability = () => null, tempUnit = '°C', floor = null, floorBar = null, floorActions = () => [], lightAction = () => false, sceneActive = () => null, headerExtra = () => [], roomNote = () => null, lightNote = () => null, roomsTrailer = null, badge = null, alerts = null, headerButton = undefined }) {
   const { state } = store;
   const ui = { room: 'all', sheet: null, floor }; // ha3d: floor
   const roomFloor = new Map(config.rooms.map((r) => [r.id, r.storey ?? null])); // ha3d
@@ -93,7 +94,7 @@ export function createPanel(root, config, store, { onFocus, onMenu, onScene = nu
     h('header.top',
       h('div.home', badge || h('div.home-badge', icon('home', 17)), // ha3d: badge
         h('div', h('div.home-name', config.name), homeSub)),
-      gear, power),
+      alerts, gear, power), // ha3d: alerts
     tooltip, panel, sheet, toastEl);
   const card = h('div.card.booting', h('div.notch'), clip);
   root.replaceChildren(card);

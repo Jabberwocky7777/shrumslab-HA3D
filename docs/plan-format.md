@@ -33,11 +33,11 @@ the south wall.
 | `outdoorTemp` | `27` | Only used to simulate the room temperature of an AC with nothing linked |
 | `camera` | `{ "azimuth": 34, "elevation": 47 }` | Default view; the walls facing the camera are cut away |
 | `floors` | one floor | The storeys of the house, see [`floors`](#floors-new-in-this-card) |
-| `header` | none | The house modes pop-up and the top-right button, see [`header`](#header-new-in-v070) |
+| `header` | none | The house modes pop-up, the top-right button and the alerts badge, see [`header`](#header-new-in-v070) |
 
 ## `header` (new in v0.7.0)
 
-Two optional additions to the card's header. Without `header` the header is exactly as before:
+Optional additions to the card's header: `modes`, `action` and [`alerts`](#headeralerts-new-in-v080). Without `header` the header is exactly as before:
 the round home badge at the top left is only a picture and the blue button at the top right turns
 everything on or off.
 
@@ -89,6 +89,53 @@ button's fields and rules (see [floor buttons](#floors-new-in-this-card)), witho
 
 `"action": false` removes the button. The ⚙ menu (Edit home, Import, Export) and the list's
 All on / All off stay as they are either way.
+
+### `header.alerts` (new in v0.8.0)
+
+A badge next to the header's buttons that shows what needs attention in the house: the number of
+active alerts, in the colour and with the icon of the most important one. The alerts are a list that
+**one entity** keeps in an attribute, so a new alert in Home Assistant needs no change here. The
+format is the alert feed of shrumslab-cards, so one sensor feeds both cards:
+[its README](https://github.com/Jabberwocky7777/shrumslab-cards#alert-feed) lists the fields of an
+alert and has the template sensor and the script that produce the list.
+
+```yaml
+header:
+  alerts:
+    entity: sensor.your_house_alerts
+    show_acknowledged: dim
+    acknowledge_action:
+      action: perform-action
+      perform_action: script.your_alert_acknowledge
+      data: { id: "{id}" }
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `entity` | | Required: the entity with the list |
+| `attribute` | `alerts` | The attribute with the list |
+| `fields` | | Other names for the fields of an alert, such as `{ "label": "title" }`. The fields: `id`, `label`, `color` (in the list: `css_color`), `icon`, `priority`, `entity`, `navigation_path`, `acknowledged`, `area` |
+| `show_acknowledged` | `dim` | Acknowledged alerts in the pop-up, always last: `dim`, `show` (not dimmed) or `hide`. The badge never counts them |
+| `acknowledge_action` | none | The `perform-action` of the **Acknowledge** buttons; without one there are none. `{id}` in the text values of its `data` becomes the alert's id. `confirmation` works as in Home Assistant |
+| `hide_when_empty` | `true` | `false` shows a quiet check mark when there are no active alerts (or a warning sign when the entity is unavailable) |
+
+A tap on the badge lists the alerts, most important first. **Go to** opens the alert's
+`navigation_path`, or the more-info of its `entity`. **Acknowledge** runs `acknowledge_action`, and
+**Acknowledge all** runs it once with `all` as the id. The pop-up closes with ✕, a tap outside, Esc or
+after 30 seconds without a touch. The badge follows the entity live and never makes the 3D view draw.
+
+The sensor in shrumslab-cards' README acknowledges one id at a time. To let it understand `all`,
+replace its line `{% set seen = seen + [trigger.event.data.get('id')] %}` with:
+
+```jinja
+{% set id = trigger.event.data.get('id') %}
+{% set seen = rules | map(attribute='id') | list if id == 'all' else seen + [id] %}
+```
+
+The list is treated as untrusted. A colour is hex, `rgb()`, `rgba()`, `hsl()`, a CSS colour name or
+`[r, g, b]`; anything else shows in the theme's warning colour. The badge is always opaque, so its
+number can be read. Texts are never HTML. The acknowledge action is checked like every other action,
+again after `{id}` is filled in: an id that names a lock or a cover only opens its more-info.
 
 ## `floors` (new in this card)
 
@@ -522,8 +569,8 @@ The card refuses a plan that doesn't add up and says why: unknown rooms, duplica
 aren't axis-aligned, malformed entity ids, a sensitive entity with `toggle`, a `run` that isn't a
 script or scene, a room on an unknown floor, a floor button without exactly one of `run`, `builtin`
 and `toggle`, a `toggle` that is not an `input_boolean.*`, a header mode that is not an
-`input_boolean.*` or `switch.*`, a header `action` without a `name` or with a bad `run`, a `confirmation` that is not `true` or
+`input_boolean.*` or `switch.*`, a header `action` without a `name` or with a bad `run`, header `alerts` without an `entity`, a `confirmation` that is not `true` or
 `{ "text": ... }`, a `part_of` that names an unknown room, a part or a room on another floor, a
 `placeholder` with a `link`, a `bowl` or `spin` on a light that is not a fan, an action that would reach a sensitive device, a sensor of the wrong domain (a `contact`
 that is not a `binary_sensor.*`, a garage door without its `cover`...). A linked entity that doesn't exist (yet) in Home Assistant is only a warning: its
-tile says "Not found".
+tile says "Not found". Unknown keys in `header.alerts` are warnings too (in the browser console).

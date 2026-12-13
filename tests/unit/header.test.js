@@ -28,7 +28,7 @@ test('the demo header: three modes and the Unoccupied button, every entity in th
 test('without "header": no modes and the default power button', () => {
   const plan = structuredClone(demo);
   delete plan.header;
-  assert.deepEqual(validatePlan(plan).config.header, { modes: null, action: null, hideAction: false });
+  assert.deepEqual(validatePlan(plan).config.header, { modes: null, action: null, hideAction: false, alerts: null });
 });
 
 test('modes may be input_boolean or switch entities', () => {

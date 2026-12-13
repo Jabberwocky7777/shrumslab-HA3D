@@ -1544,3 +1544,239 @@ test('header.action: false leaves no button at the top right', async ({ page }) 
   await expect(page.locator('house-control-card .pill')).toHaveText(['All on', 'All off']);
   await expect(page.locator('house-control-card .home-badge.modes')).toHaveCount(1); // modes are unaffected
 });
+
+/* ---------- v0.8.0: the alerts badge and pop-up ---------- */
+
+const ALERTS = 'sensor.demo_house_alerts';
+const alertsBadge = (page) => page.locator('house-control-card .hc-alerts');
+const alertRows = (page) => page.locator('house-control-card .hc-alert');
+const setAlerts = (page, alerts, state = String(alerts.length)) => page.evaluate(([id, list, st]) => {
+  window.__test.hass.set(id, { entity_id: id, state: st, attributes: { friendly_name: 'House alerts', alerts: list } });
+}, [ALERTS, alerts, state]);
+const alertsQuery = (options) => `alerts=${encodeURIComponent(JSON.stringify(options))}`;
+const hassActions = (page) => page.evaluate(() => window.__test.events.filter((e) => e.type !== 'hass-action').map(({ type, entityId, path }) => [type, entityId ?? path]));
+const DOOR = { id: 'front_door', label: 'Front door is unlocked', css_color: '#ff0000', icon: 'mdi:lock-open-alert', priority: 300, entity: 'lock.demo_front_door' };
+const WINDOW = { id: 'window', label: 'Living window is open', css_color: [255, 160, 0], icon: 'mdi:window-open', priority: 200, area: 'Living room', entity: 'binary_sensor.demo_living_window' };
+const LAUNDRY = { id: 'laundry', label: 'The laundry is done', css_color: 'rgb(0, 110, 255)', priority: 100, navigation_path: '/lovelace/laundry' };
+const BATTERY = { id: 'battery', label: 'A phone battery is low', css_color: 'purple', priority: 999, acknowledged: true };
+const LONG = { id: 'long', label: `The basement dehumidifier has been full since this morning and needs emptying ${'verylongword'.repeat(6)}`, css_color: 'red; background: url(//example.com/x)', priority: 400, area: 'Utility room' };
+
+// The header's parts side by side: nothing overlaps, nothing leaves the card.
+async function expectHeaderFits(page, width) {
+  const boxes = await page.locator('house-control-card .top').evaluate((top) => {
+    const of = (el) => { const r = el.getBoundingClientRect(); return { name: el.className, left: r.left, right: r.right, top: r.top }; };
+    const text = top.querySelector('.home > div:last-child');
+    const parts = [...text.querySelectorAll('*')].map(of);
+    return { parts, row: [of(top.querySelector('.home-badge')), of(text), ...[...top.children].slice(1).filter((el) => !el.hidden).map(of)] };
+  });
+  expect(boxes.row[0].right - boxes.row[0].left).toBe(38); // the home badge keeps its size
+  boxes.row.forEach((b, i) => {
+    expect(b.right, b.name).toBeLessThanOrEqual(width);
+    if (i) expect(b.left, `${b.name} after ${boxes.row[i - 1].name}`).toBeGreaterThanOrEqual(boxes.row[i - 1].right);
+  });
+  for (const p of boxes.parts) expect(p.right, `${p.name} under the buttons`).toBeLessThanOrEqual(boxes.row[2].left + 0.5);
+  return boxes.row;
+}
+
+for (const size of [{ name: 'phone', width: 430, height: 932 }, { name: 'tablet', width: 1180, height: 820 }]) {
+  test(`alerts: the badge and the pop-up, live, with Go to, Acknowledge and every way to close (${size.name})`, async ({ page }, info) => {
+    test.setTimeout(120000);
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await trapDialogs(page);
+    const urls = recordRequests(page);
+    const errors = await open(page);
+    await resetCalls(page);
+    const shot = (name) => page.screenshot({ path: info.outputPath(`alerts-${name}-${size.name}.png`) });
+    const b = alertsBadge(page);
+
+    // none: no badge
+    await expect(b).toBeHidden();
+    await shot('none');
+    // only an acknowledged one: still none
+    await setAlerts(page, [BATTERY]);
+    await expect(b).toBeHidden();
+
+    // one
+    await setAlerts(page, [LAUNDRY]);
+    await expect(b).toBeVisible();
+    await expect(b).toHaveText('1');
+    await expect(b).toHaveAttribute('aria-label', '1 alert: The laundry is done');
+    await expect(b).toHaveCSS('background-color', 'rgb(0, 110, 255)');
+    await expect(b).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await shot('one');
+
+    // three colours and an acknowledged one, which is not counted even with the highest priority
+    await setAlerts(page, [LAUNDRY, BATTERY, WINDOW, DOOR]);
+    await expect(b).toHaveText('3');
+    await expect(b).toHaveCSS('background-color', 'rgb(255, 0, 0)');
+    await expectHeaderFits(page, size.width);
+    await shot('three');
+    await b.click();
+    const dialog = confirmSheet(page);
+    await expect(dialog.locator('.sheet-name')).toHaveText('Alerts');
+    await expect(dialog.locator('.sheet-sub')).toHaveText('3 active');
+    await expect(alertRows(page).locator('.hc-alert-label')).toHaveText([DOOR.label, WINDOW.label, LAUNDRY.label, BATTERY.label]);
+    expect(await alertRows(page).locator('.hc-alert-dot').evaluateAll((l) => l.map((el) => getComputedStyle(el).backgroundColor)))
+      .toEqual(['rgb(255, 0, 0)', 'rgb(255, 160, 0)', 'rgb(0, 110, 255)', 'rgb(128, 0, 128)']);
+    await expect(alertRows(page).nth(1).locator('.hc-alert-area')).toHaveText('Living room');
+    await expect(alertRows(page).nth(3)).toHaveClass(/\bdim\b/);
+    await expect(alertRows(page).nth(3).locator('button:visible')).toHaveCount(0); // no target, already acknowledged
+    await expect(alertRows(page).nth(0).locator('button:visible')).toHaveText(['Go to', 'Acknowledge']);
+    const box = await dialog.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+    expect(Math.abs(box.y + box.height / 2 - size.height / 2)).toBeLessThanOrEqual(2);
+    await shot('popup');
+
+    // Acknowledge: the script once, with this alert's id; the pop-up stays and follows the entity
+    await alertRows(page).nth(1).locator('.hc-alert-ack').click();
+    await expect.poll(() => calls(page)).toEqual([{ domain: 'script', service: 'demo_alert_acknowledge', data: { id: 'window' } }]);
+    await setAlerts(page, [LAUNDRY, BATTERY, { ...WINDOW, acknowledged: true }, DOOR]);
+    await expect(alertRows(page).locator('.hc-alert-label')).toHaveText([DOOR.label, LAUNDRY.label, BATTERY.label, WINDOW.label]);
+    await expect(b).toHaveText('2');
+    await expect(alertRows(page).nth(3).locator('.hc-alert-area')).toHaveText('Living room · Acknowledged');
+    // Acknowledge all: once, with the id "all"
+    await resetCalls(page);
+    await dialog.locator('.hc-alerts-all').click();
+    await expect.poll(() => calls(page)).toEqual([{ domain: 'script', service: 'demo_alert_acknowledge', data: { id: 'all' } }]);
+    await setAlerts(page, [LAUNDRY, BATTERY, WINDOW, DOOR].map((a) => ({ ...a, acknowledged: true })));
+    await expect(b).toBeHidden();
+    await expect(dialog.locator('.sheet-sub')).toHaveText('All good');
+    await expect(dialog.locator('.hc-alerts-all')).toBeHidden();
+
+    // Go to: the page, or the entity's details; the pop-up makes room
+    await setAlerts(page, [LAUNDRY, DOOR]);
+    await alertRows(page).nth(1).locator('.hc-alert-go').click();
+    await expect(confirmLayer(page)).toHaveCount(0);
+    await b.click();
+    await alertRows(page).nth(0).locator('.hc-alert-go').click();
+    await expect(confirmLayer(page)).toHaveCount(0);
+    expect(await hassActions(page)).toEqual([['navigate', '/lovelace/laundry'], ['hass-more-info', 'lock.demo_front_door']]);
+
+    // ✕, a tap outside and Esc close it
+    for (const close of [
+      () => dialog.locator('.hc-confirm-close').click(),
+      () => page.mouse.click(6, size.height - 6),
+      () => page.keyboard.press('Escape'),
+    ]) {
+      await b.click();
+      await expect(dialog).toBeVisible();
+      await close();
+      await expect(confirmLayer(page)).toHaveCount(0);
+    }
+
+    // a long label wraps, and a hostile colour is the warning colour
+    await setAlerts(page, [LONG, DOOR]);
+    await expect(b).toHaveCSS('background-color', 'rgb(255, 166, 0)');
+    await b.click();
+    const label = alertRows(page).nth(0).locator('.hc-alert-label');
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientHeight > 2 * parseFloat(getComputedStyle(el).lineHeight) - 1)).toBe(true);
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await shot('long');
+
+    expect(await page.evaluate(() => window.__dialogs)).toEqual([]);
+    expect(errors).toEqual([]);
+    expectSameOrigin(urls, page.url());
+  });
+
+  test(`alerts: hide_when_empty: false shows a quiet check mark (${size.name})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await open(page, `?${alertsQuery({ hide_when_empty: false })}`);
+    const b = alertsBadge(page);
+    await expect(b).toHaveClass(/\bquiet\b/);
+    await expect(b).toHaveAttribute('aria-label', 'No alerts');
+    await expect(b.locator('svg')).toHaveCount(1);
+    await page.screenshot({ path: info.outputPath(`alerts-quiet-${size.name}.png`) });
+    await b.click();
+    await expect(confirmSheet(page).locator('.hc-alert-none')).toHaveText('Nothing needs attention.');
+    await expect(confirmSheet(page).locator('button:visible')).toHaveCount(1); // only the ✕
+    // an entity that is gone is not "all good"
+    await setAlerts(page, [], 'unavailable');
+    await expect(b).toHaveAttribute('aria-label', 'Alerts: unavailable');
+    await expect(confirmSheet(page).locator('.sheet-sub')).toHaveText('Unavailable');
+  });
+}
+
+test('alerts: the badge fits next to the modes and the button on a 390 px phone, also with full_bleed', async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '?full_bleed=1');
+  await page.evaluate(() => window.__test.card.style.setProperty('--hc-safe-top', '59px'));
+  for (const mode of ['guest', 'vacation']) await setState(page, `input_boolean.demo_${mode}_mode`, 'on'); // the longest home line
+  await setAlerts(page, Array.from({ length: 120 }, (_, i) => ({ ...DOOR, id: i, label: `Alert ${i}` }))); // the widest badge
+  await expect(alertsBadge(page)).toHaveText('99+');
+  for (const b of await expectHeaderFits(page, 390)) expect(b.top).toBeGreaterThanOrEqual(0); // under the status bar: the card starts at -59
+  await page.screenshot({ path: info.outputPath('alerts-full-bleed.png') });
+  // a long list scrolls inside the dialog: its ✕ and button stay on the screen, clear of the notch
+  await alertsBadge(page).click();
+  const dialog = confirmSheet(page);
+  await expect(alertRows(page)).toHaveCount(120);
+  await page.waitForTimeout(400);
+  const box = await dialog.boundingBox();
+  expect(box.y).toBeGreaterThanOrEqual(59);
+  expect(box.y + box.height).toBeLessThanOrEqual(844);
+  await alertRows(page).last().scrollIntoViewIfNeeded();
+  await expect(dialog.locator('.hc-confirm-close')).toBeInViewport({ ratio: 1 });
+  await expect(dialog.locator('.hc-alerts-all')).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath('alerts-long-list.png') });
+});
+
+test('alerts: hide and show for acknowledged ones, no buttons without an action, texts are never HTML', async ({ page }) => {
+  const errors = await open(page, `?${alertsQuery({ show_acknowledged: 'hide', acknowledge_action: null })}`);
+  const html = '<img src=x onerror="window.__hacked = 1"><b>bold</b>';
+  await setAlerts(page, [{ ...DOOR, label: html, area: html, icon: '"><b>' }, BATTERY]);
+  await alertsBadge(page).click();
+  await expect(alertRows(page)).toHaveCount(1);
+  await expect(alertRows(page).locator('.hc-alert-label')).toHaveText(html);
+  await expect(alertRows(page).locator('img, b')).toHaveCount(0);
+  await expect(confirmSheet(page).locator('button:visible')).toHaveText(['', 'Go to']); // ✕ and Go to
+  expect(await page.evaluate(() => window.__hacked)).toBeUndefined();
+  await open(page, `?${alertsQuery({ show_acknowledged: 'show' })}`);
+  await setAlerts(page, [DOOR, BATTERY]);
+  await alertsBadge(page).click();
+  await expect(alertRows(page)).toHaveCount(2);
+  await expect(alertRows(page).nth(1)).not.toHaveClass(/\bdim\b/);
+  expect(errors).toEqual([]);
+});
+
+test('alerts: Home Assistant\'s ha-icon draws the icons when it is there, mdi:bell without one', async ({ page }) => {
+  await page.addInitScript(() => customElements.define('ha-icon', class extends HTMLElement {}));
+  await open(page);
+  await setAlerts(page, [DOOR]);
+  await expect(alertsBadge(page).locator('ha-icon')).toHaveAttribute('icon', 'mdi:lock-open-alert');
+  await setAlerts(page, [LAUNDRY]);
+  await expect(alertsBadge(page).locator('ha-icon')).toHaveAttribute('icon', 'mdi:bell');
+});
+
+test('alerts: the pop-up closes after 30 seconds without a touch', async ({ page }) => {
+  await open(page);
+  await setAlerts(page, [DOOR]);
+  // only the long timers of the page are shortened: 30 s becomes 3 s
+  await page.evaluate(() => { const real = window.setTimeout; window.setTimeout = (fn, ms, ...a) => real(fn, ms === 30000 ? 3000 : ms, ...a); });
+  await alertsBadge(page).click();
+  await page.waitForTimeout(2000);
+  await confirmSheet(page).locator('.sheet-name').click(); // a touch starts the wait again
+  await page.waitForTimeout(2000);
+  await expect(confirmSheet(page)).toBeVisible();
+  await expect(confirmLayer(page)).toHaveCount(0, { timeout: 5000 });
+});
+
+test('alerts: changes and the pop-up draw no 3D frame and do not wake the loop from idle_pause', async ({ page }) => {
+  test.setTimeout(180000);
+  await open(page, '?idle_pause=2');
+  await settleLoop(page);
+  await expect.poll(async () => (await loopStats(page)).resting, { timeout: 10000 }).toBe(true);
+  await quiet(page);
+  const before = await loopStats(page);
+  await setAlerts(page, [DOOR]);
+  await setAlerts(page, [DOOR, WINDOW]);
+  await expect(alertsBadge(page)).toHaveText('2');
+  await alertsBadge(page).dispatchEvent('pointerdown');
+  await alertsBadge(page).dispatchEvent('click');
+  await expect(alertRows(page)).toHaveCount(2);
+  await alertRows(page).nth(0).locator('.hc-alert-ack').dispatchEvent('pointerdown');
+  await setAlerts(page, []);
+  await page.waitForTimeout(800);
+  const after = await loopStats(page);
+  expect([after.frames, after.renders, after.resting]).toEqual([before.frames, before.renders, true]);
+});

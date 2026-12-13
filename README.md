@@ -21,7 +21,8 @@ Assistant phone app.
   that open Home Assistant's own dialogs.
 - 🎬 **Scenes**: house-control's light scenes, or buttons that run a Home Assistant script or scene.
 - 🧭 **Header**: the home badge opens your house modes (guest, holiday...) as switches, and the
-  top-right button can run your own script or scene. See [Header](#header).
+  top-right button can run your own script or scene. An alerts badge shows what needs attention.
+  See [Header](#header).
 - ✏️ **Visual editor** for admins, saved straight into the dashboard. Import and export as a file.
   The card's options have Home Assistant's own editor too, with an **Edit home…** button.
 - 🚪 **The house as it is**: doors swing open with their sensors, locks show on doors, sectional
@@ -173,7 +174,7 @@ The plan format is house-control's, with Home Assistant links and a new `entitie
 
 ### Header
 
-The plan's optional `header` adds two things to the card's header:
+The plan's optional `header` adds three things to the card's header:
 
 ```yaml
 plan:
@@ -189,6 +190,12 @@ plan:
       icon: moon
       run: script.your_unoccupied_whole_house
       confirmation: { text: Set the whole house to unoccupied? }
+    alerts:
+      entity: sensor.your_house_alerts
+      acknowledge_action:         # optional
+        action: perform-action
+        perform_action: script.your_alert_acknowledge
+        data: { id: "{id}" }
 ```
 
 - **`modes`**: tapping the home badge opens a pop-up with a live switch per mode; a tap calls
@@ -196,8 +203,13 @@ plan:
   the badge shows a dot and the header line names it.
 - **`action`**: the top-right button runs a `script.*` or `scene.*` (or `builtin: all_on` /
   `all_off`), asking first when it has a `confirmation`. `action: false` hides the button.
+- **`alerts`**: a badge with the number of active alerts, in the colour of the most important one; a tap
+  lists them with **Go to** and **Acknowledge**. The list is an attribute of one entity, in the format of
+  [shrumslab-cards' alert feed](https://github.com/Jabberwocky7777/shrumslab-cards#alert-feed), whose
+  README has the template sensor and the script. **Acknowledge all** sends the id `all`, which that sensor
+  needs [one small change](https://github.com/Jabberwocky7777/shrumslab-HA3D/blob/main/docs/plan-format.md#headeralerts-new-in-v080) for.
 
-Without `header` the badge is only a picture and the button turns everything on or off, as before.
+Without `header` the home badge is only a picture and the button turns everything on or off, as before.
 See [header](https://github.com/Jabberwocky7777/shrumslab-HA3D/blob/main/docs/plan-format.md#header-new-in-v070).
 
 ### Editing
